@@ -19,6 +19,7 @@ from .model import (
     AgentDef,
     CanonicalPlugin,
     HooksBundle,
+    McpBundle,
     PluginConfig,
     RuleFile,
     Skill,
@@ -204,6 +205,7 @@ def load_plugin_config_checked(repo_root: Path) -> tuple[PluginConfig, list[Vali
         "agents_dir": "agents",
         "rules_dir": "rules",
         "hooks_dir": "hooks",
+        "mcp_dir": "mcp",
         "targets_dir": "targets",
     }
     resolved_dirs: dict[str, str] = {}
@@ -247,6 +249,7 @@ def load_plugin_config_checked(repo_root: Path) -> tuple[PluginConfig, list[Vali
         agents_dir=resolved_dirs["agents_dir"],
         rules_dir=resolved_dirs["rules_dir"],
         hooks_dir=resolved_dirs["hooks_dir"],
+        mcp_dir=resolved_dirs["mcp_dir"],
         targets_dir=resolved_dirs["targets_dir"],
         default_targets=default_targets,
         author=data.get("author"),
@@ -535,8 +538,99 @@ def discover_hooks(hooks_dir: Path) -> tuple[HooksBundle | None, list[Validation
     )
 
 
+def discover_mcp(mcp_dir: Path) -> tuple[McpBundle | None, list[ValidationIssue]]:
+    """Discover canonical MCP configs (`mcp/mcp_config.json`, `mcp/<target>.json`)."""
+    issues: list[ValidationIssue] = []
+    if not mcp_dir.exists():
+        return None, issues
+
+    default_path: Path | None = None
+    default_cfg: dict[str, Any] | None = None
+    target_cfgs: dict[str, tuple[Path, dict[str, Any]]] = {}
+    known_json_names = {"mcp_config.json", *(f"{t}.json" for t in KNOWN_TARGETS)}
+
+    def _load_json_dict(path: Path) -> dict[str, Any] | None:
+        try:
+            parsed = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    component=f"mcp:{path.name}",
+                    message=f"Invalid JSON: {exc}",
+                    path=path,
+                )
+            )
+            return None
+        if not isinstance(parsed, dict):
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    component=f"mcp:{path.name}",
+                    message="MCP configuration must be a JSON object",
+                    path=path,
+                )
+            )
+            return None
+        return parsed
+
+    for entry in sorted(mcp_dir.iterdir(), key=lambda p: p.name):
+        if entry.name.startswith(".") or entry.name in IGNORED_DIRS or entry.name in IGNORED_FILES:
+            continue
+        if entry.is_symlink():
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    component=f"mcp:{entry.name}",
+                    message="Symlinks are not allowed under mcp/",
+                    path=entry,
+                )
+            )
+            continue
+        if entry.is_file() and entry.suffix.lower() == ".json":
+            if entry.name not in known_json_names:
+                issues.append(
+                    ValidationIssue(
+                        severity="warning",
+                        component=f"mcp:{entry.name}",
+                        message=(
+                            f"Unexpected JSON file in mcp/ (expected one of: "
+                            f"{', '.join(sorted(known_json_names))})"
+                        ),
+                        path=entry,
+                    )
+                )
+
+    default_candidate = mcp_dir / "mcp_config.json"
+    if default_candidate.is_file() and not default_candidate.is_symlink():
+        loaded = _load_json_dict(default_candidate)
+        if loaded is not None:
+            default_path = default_candidate.resolve()
+            default_cfg = loaded
+
+    for target_name in KNOWN_TARGETS:
+        candidate = mcp_dir / f"{target_name}.json"
+        if candidate.is_file() and not candidate.is_symlink():
+            loaded = _load_json_dict(candidate)
+            if loaded is not None:
+                target_cfgs[target_name] = (candidate.resolve(), loaded)
+
+    if default_path is None and not target_cfgs:
+        return None, issues
+
+    return (
+        McpBundle(
+            mcp_dir=mcp_dir.resolve(),
+            default_config_path=default_path,
+            default_config=default_cfg,
+            target_configs=target_cfgs,
+        ),
+        issues,
+    )
+
+
 def load_canonical_plugin(repo_root: Path) -> tuple[CanonicalPlugin, list[ValidationIssue]]:
-    """Load all canonical components (`jjstack.json`, `skills/`, `agents/`, `rules/`, `hooks/`)."""
+    """Load all canonical components (`jjstack.json`, `skills/`, `agents/`, `rules/`, `hooks/`, `mcp/`)."""
     resolved_root = repo_root.resolve()
     config, issues = load_plugin_config_checked(resolved_root)
 
@@ -552,6 +646,9 @@ def load_canonical_plugin(repo_root: Path) -> tuple[CanonicalPlugin, list[Valida
     hooks, h_issues = discover_hooks(resolved_root / config.hooks_dir)
     issues.extend(h_issues)
 
+    mcp, m_issues = discover_mcp(resolved_root / config.mcp_dir)
+    issues.extend(m_issues)
+
     return (
         CanonicalPlugin(
             repo_root=resolved_root,
@@ -560,6 +657,7 @@ def load_canonical_plugin(repo_root: Path) -> tuple[CanonicalPlugin, list[Valida
             agents=tuple(agents),
             rules=tuple(rules),
             hooks=hooks,
+            mcp=mcp,
         ),
         issues,
     )
@@ -1508,12 +1606,120 @@ def _validate_hooks(hooks: HooksBundle | None) -> list[ValidationIssue]:
     return issues
 
 
+def _validate_mcp_config(
+    cfg_path: Path,
+    cfg: dict[str, Any],
+    issues: list[ValidationIssue],
+) -> None:
+    servers = cfg.get("mcpServers")
+    if not isinstance(servers, dict):
+        issues.append(
+            ValidationIssue(
+                severity="error",
+                component=f"mcp:{cfg_path.name}",
+                message="MCP config must contain an 'mcpServers' object",
+                path=cfg_path,
+            )
+        )
+        return
+
+    for server_name, server_def in servers.items():
+        comp = f"mcp:{server_name}"
+        if not isinstance(server_def, dict):
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    component=comp,
+                    message="MCP server definition must be a JSON object",
+                    path=cfg_path,
+                )
+            )
+            continue
+
+        command = server_def.get("command")
+        url = server_def.get("url") or server_def.get("serverUrl")
+        if command is None and url is None:
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    component=comp,
+                    message="MCP server must define either 'command' (stdio) or 'url' (Streamable HTTP)",
+                    path=cfg_path,
+                )
+            )
+            continue
+
+        if command is not None:
+            if not isinstance(command, str) or not command.strip():
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        component=comp,
+                        message="MCP server 'command' must be a non-empty string",
+                        path=cfg_path,
+                    )
+                )
+            args = server_def.get("args")
+            if args is not None and (not isinstance(args, list) or not all(isinstance(a, str) for a in args)):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        component=comp,
+                        message="MCP server 'args' must be an array of strings",
+                        path=cfg_path,
+                    )
+                )
+            env = server_def.get("env")
+            if env is not None and (
+                not isinstance(env, dict)
+                or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items())
+            ):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        component=comp,
+                        message="MCP server 'env' must be an object of string values",
+                        path=cfg_path,
+                    )
+                )
+
+        if url is not None:
+            if not isinstance(url, str) or not (url.startswith("https://") or url.startswith("http://")):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        component=comp,
+                        message=f"MCP server 'url' must be an http(s):// URL (got {url!r})",
+                        path=cfg_path,
+                    )
+                )
+
+
+def _validate_mcp(mcp: McpBundle | None) -> list[ValidationIssue]:
+    issues: list[ValidationIssue] = []
+    if mcp is None:
+        return issues
+
+    validated_paths: set[Path] = set()
+    if mcp.default_config_path is not None and mcp.default_config is not None:
+        validated_paths.add(mcp.default_config_path)
+        _validate_mcp_config(mcp.default_config_path, mcp.default_config, issues)
+
+    for target_path, target_cfg in mcp.target_configs.values():
+        if target_path not in validated_paths:
+            validated_paths.add(target_path)
+            _validate_mcp_config(target_path, target_cfg, issues)
+
+    return issues
+
+
 def validate_plugin(plugin: CanonicalPlugin) -> list[ValidationIssue]:
-    """Validate canonical plugin config, skills, subagents, rules, and hooks."""
+    """Validate canonical plugin config, skills, subagents, rules, hooks, and MCP servers."""
     issues: list[ValidationIssue] = []
     issues.extend(_validate_plugin_config(plugin.config, plugin.repo_root))
     issues.extend(_validate_skills(plugin.skills))
     issues.extend(_validate_agents(plugin.agents))
     issues.extend(_validate_rules(plugin.rules))
     issues.extend(_validate_hooks(plugin.hooks))
+    issues.extend(_validate_mcp(plugin.mcp))
     return issues

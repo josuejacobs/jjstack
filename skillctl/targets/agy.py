@@ -229,6 +229,19 @@ class AgyTarget(TargetGenerator):
                         script_dst.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(script_src, script_dst)
 
+        # 7. MCP servers (`mcp_config.json` at plugin root)
+        if plugin.mcp is not None:
+            mcp_entry = plugin.mcp.config_for_target(self.name)
+            if mcp_entry is not None:
+                _, mcp_cfg = mcp_entry
+                servers = mcp_cfg.get("mcpServers")
+                if isinstance(servers, dict) and servers:
+                    (plugin_root / "mcp_config.json").write_text(
+                        json.dumps(mcp_cfg, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                    result.mcp_servers_exported = len(servers)
+
         return result
 
     def install_command(self, plugin: CanonicalPlugin, targets_root: Path) -> list[str]:

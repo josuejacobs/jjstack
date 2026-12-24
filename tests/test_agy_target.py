@@ -217,6 +217,41 @@ class AgyGeneratorTests(unittest.TestCase):
         self.assertFalse((out / "hooks.json").exists())
         self.assertFalse((out / "hooks").exists())
 
+    def test_mcp_config_generation_and_validation(self) -> None:
+        from skillctl.loader import validate_plugin
+
+        mcp_dir = self.repo / "mcp"
+        mcp_dir.mkdir()
+        (mcp_dir / "mcp_config.json").write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "vercel": {"url": "https://mcp.vercel.com"},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        plugin, load_issues = load_canonical_plugin(self.repo)
+        self.assertEqual(load_issues, [])
+        self.assertEqual(validate_plugin(plugin), [])
+
+        target = get_target("agy")
+        result, _ = target.generate(plugin, self.repo / "targets", check=False)
+        self.assertEqual(result.mcp_servers_exported, 1)
+
+        out_mcp = self.repo / "targets" / "agy" / "demo-stack" / "mcp_config.json"
+        self.assertTrue(out_mcp.is_file())
+        parsed = json.loads(out_mcp.read_text(encoding="utf-8"))
+        self.assertEqual(parsed["mcpServers"]["vercel"]["url"], "https://mcp.vercel.com")
+
+        # Empty mcpServers omits mcp_config.json
+        (mcp_dir / "mcp_config.json").write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
+        plugin2, _ = load_canonical_plugin(self.repo)
+        result2, _ = target.generate(plugin2, self.repo / "targets", check=False)
+        self.assertEqual(result2.mcp_servers_exported, 0)
+        self.assertFalse(out_mcp.exists())
+
     def test_claude_code_stub_raises_not_implemented(self) -> None:
         plugin, _ = load_canonical_plugin(self.repo)
         cc_target = get_target("claude-code")

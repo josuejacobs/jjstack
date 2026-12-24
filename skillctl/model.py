@@ -71,6 +71,7 @@ class PluginConfig:
     agents_dir: str = "agents"
     rules_dir: str = "rules"
     hooks_dir: str = "hooks"
+    mcp_dir: str = "mcp"
     targets_dir: str = "targets"
     default_targets: tuple[str, ...] = ("agy",)
     author: str | dict[str, str] | None = None
@@ -226,6 +227,23 @@ class HooksBundle:
 
 
 @dataclass(frozen=True)
+class McpBundle:
+    """Canonical representation of MCP server configs under `mcp/`."""
+
+    mcp_dir: Path
+    default_config_path: Path | None
+    default_config: dict[str, Any] | None
+    target_configs: dict[str, tuple[Path, dict[str, Any]]] = field(default_factory=dict)
+
+    def config_for_target(self, target_name: str) -> tuple[Path, dict[str, Any]] | None:
+        if target_name in self.target_configs:
+            return self.target_configs[target_name]
+        if self.default_config_path is not None and self.default_config is not None:
+            return self.default_config_path, self.default_config
+        return None
+
+
+@dataclass(frozen=True)
 class CanonicalPlugin:
     """All canonical components discovered in the repository."""
 
@@ -235,6 +253,7 @@ class CanonicalPlugin:
     agents: tuple[AgentDef, ...]
     rules: tuple[RuleFile, ...]
     hooks: HooksBundle | None
+    mcp: McpBundle | None = None
 
 
 @dataclass(frozen=True)
@@ -271,6 +290,7 @@ class GenerateResult:
     exported_rules: list[str] = field(default_factory=list)
     skipped_rules: list[str] = field(default_factory=list)
     hooks_exported: int = 0
+    mcp_servers_exported: int = 0
 
 
 @dataclass(frozen=True)

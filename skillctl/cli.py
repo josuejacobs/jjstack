@@ -116,6 +116,15 @@ def cmd_list(args: argparse.Namespace) -> int:
         plugin.hooks.config_for_target(args.target or "agy") if plugin.hooks is not None else None
     )
     hook_names = sorted(hooks_entry[1].keys()) if hooks_entry else []
+    mcp_entry = (
+        plugin.mcp.config_for_target(args.target or "agy") if plugin.mcp is not None else None
+    )
+    mcp_servers = (
+        mcp_entry[1].get("mcpServers", {})
+        if mcp_entry and isinstance(mcp_entry[1].get("mcpServers"), dict)
+        else {}
+    )
+    mcp_names = sorted(mcp_servers.keys())
 
     if args.json:
         payload: dict[str, object] = {
@@ -146,6 +155,7 @@ def cmd_list(args: argparse.Namespace) -> int:
                 for r in rules
             ],
             "hooks": hook_names,
+            "mcpServers": mcp_names,
         }
         if issues:
             payload["issues"] = [i.format(repo_root) for i in issues]
@@ -154,7 +164,8 @@ def cmd_list(args: argparse.Namespace) -> int:
 
     print(
         f"Plugin: {plugin.config.name} v{plugin.config.version} "
-        f"(skills: {len(skills)}, agents: {len(agents)}, rules: {len(rules)}, hooks: {len(hook_names)})"
+        f"(skills: {len(skills)}, agents: {len(agents)}, rules: {len(rules)}, "
+        f"hooks: {len(hook_names)}, mcp: {len(mcp_names)})"
     )
     if skills:
         print("\nSkills:")
@@ -183,6 +194,17 @@ def cmd_list(args: argparse.Namespace) -> int:
             else:
                 state = "invalid"
             print(f"  - {hname} ({state})")
+    if mcp_names:
+        print("\nMCP Servers:")
+        for mname in mcp_names:
+            mval = mcp_servers.get(mname)
+            detail = ""
+            if isinstance(mval, dict):
+                if "url" in mval or "serverUrl" in mval:
+                    detail = f" ({mval.get('url') or mval.get('serverUrl')})"
+                elif "command" in mval:
+                    detail = f" (stdio: {mval['command']})"
+            print(f"  - {mname}{detail}")
 
     if issues:
         print("")
@@ -291,7 +313,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
             print(
                 f"Generated [{result.target}] ({status}) -> {result.plugin_root} "
                 f"(skills: {len(result.exported_skills)}, agents: {len(result.exported_agents)}, "
-                f"rules: {len(result.exported_rules)}, hooks: {result.hooks_exported})"
+                f"rules: {len(result.exported_rules)}, hooks: {result.hooks_exported}, "
+                f"mcp: {result.mcp_servers_exported})"
             )
 
     if args.check and any_drift:
