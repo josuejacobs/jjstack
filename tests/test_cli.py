@@ -71,10 +71,10 @@ class CliTests(unittest.TestCase):
         self.assertEqual([a["slug"] for a in listed["agents"]], ["bug-hunter"])
         self.assertEqual([r["filename"] for r in listed["rules"]], ["AGENTS.md"])
 
-        # Multi-target with unimplemented target fails atomically without creating targets/agy
-        code, out, err = self._run("generate", "--target", "agy,claude-code", "--strict")
-        self.assertEqual(code, 1)
-        self.assertIn("not implemented yet", err)
+        # Unknown target in multi-target list fails atomically without creating targets/agy
+        code, out, err = self._run("generate", "--target", "agy,unknown-harness", "--strict")
+        self.assertEqual(code, 2)
+        self.assertIn("Unknown target", err)
         self.assertFalse((self.repo / "targets").exists())
 
         # Empty explicit --target fails with exit code 2
@@ -83,12 +83,12 @@ class CliTests(unittest.TestCase):
         self.assertIn("must specify at least one target", err)
 
         # Before generating, --check must fail
-        code, out, err = self._run("generate", "--target", "agy", "--check", "--strict")
+        code, out, err = self._run("generate", "--target", "agy,claude-code", "--check", "--strict")
         self.assertEqual(code, 1)
         self.assertIn("out of date", err)
 
-        # Generate committed tree
-        code, out, err = self._run("generate", "--target", "agy", "--strict")
+        # Generate both committed trees
+        code, out, err = self._run("generate", "--target", "agy,claude-code", "--strict")
         self.assertEqual(code, 0, err)
         plugin_dir = self.repo / "targets" / "agy" / "cli-stack"
         self.assertTrue((plugin_dir / "plugin.json").is_file())
@@ -96,20 +96,27 @@ class CliTests(unittest.TestCase):
         self.assertTrue((plugin_dir / "agents" / "bug-hunter.md").is_file())
         self.assertTrue((plugin_dir / "rules" / "AGENTS.md").is_file())
 
-        # Now --check passes
-        code, out, err = self._run("generate", "--target", "agy", "--check", "--strict")
+        cc_dir = self.repo / "targets" / "claude-code" / "cli-stack"
+        self.assertTrue((cc_dir / ".claude-plugin" / "plugin.json").is_file())
+        self.assertTrue((cc_dir / "skills" / "release-notes" / "SKILL.md").is_file())
+        self.assertTrue((cc_dir / "agents" / "bug-hunter.md").is_file())
+        self.assertTrue((cc_dir / "hooks" / "hooks.json").is_file())
+        self.assertTrue((self.repo / ".claude-plugin" / "marketplace.json").is_file())
+
+        # Now --check passes for both
+        code, out, err = self._run("generate", "--target", "agy,claude-code", "--check", "--strict")
         self.assertEqual(code, 0, err)
         self.assertIn("up to date", out)
 
-        # Install dry-run prints shell-quoted command
-        code, out, err = self._run("install", "--dry-run", "--strict")
+        # Install dry-run prints shell-quoted commands for agy and claude-code
+        code, out, err = self._run("install", "--target", "agy", "--dry-run", "--strict")
         self.assertEqual(code, 0, err)
         self.assertIn("[dry-run] [agy] agy plugin install", out)
 
-        # Unimplemented target returns clean error
-        code, out, err = self._run("install", "--target", "claude-code", "--dry-run")
-        self.assertEqual(code, 1)
-        self.assertIn("not implemented yet", err)
+        code, out, err = self._run("install", "--target", "claude-code", "--dry-run", "--strict")
+        self.assertEqual(code, 0, err)
+        self.assertIn("[dry-run] [claude-code] claude plugin marketplace add", out)
+        self.assertIn("[dry-run] [claude-code] claude plugin install cli-stack@cli-stack", out)
 
     def test_list_handles_non_dict_hook_and_json_returns_nonzero_on_errors(self) -> None:
         (self.repo / "hooks").mkdir()

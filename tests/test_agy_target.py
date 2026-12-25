@@ -252,13 +252,6 @@ class AgyGeneratorTests(unittest.TestCase):
         self.assertEqual(result2.mcp_servers_exported, 0)
         self.assertFalse(out_mcp.exists())
 
-    def test_claude_code_stub_raises_not_implemented(self) -> None:
-        plugin, _ = load_canonical_plugin(self.repo)
-        cc_target = get_target("claude-code")
-        self.assertFalse(cc_target.implemented)
-        with self.assertRaises(NotImplementedError):
-            cc_target.generate(plugin, self.repo / "targets")
-
 
 if __name__ == "__main__":
     unittest.main()

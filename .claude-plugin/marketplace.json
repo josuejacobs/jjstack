@@ -1,0 +1,15 @@
+{
+  "name": "jjstack",
+  "description": "Custom agent harness plugin with skills, subagents, rules, and lifecycle hooks for Antigravity (agy) and Claude Code.",
+  "owner": {
+    "name": "DrCesar"
+  },
+  "plugins": [
+    {
+      "name": "jjstack",
+      "source": "./targets/claude-code/jjstack",
+      "description": "Custom agent harness plugin with skills, subagents, rules, and lifecycle hooks for Antigravity (agy) and Claude Code.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -2,13 +2,14 @@ PYTHON ?= python3
 TARGET ?=
 TARGET_FLAG = $(if $(TARGET),--target $(TARGET),)
 
-.PHONY: help list validate validate-agy generate check install new-skill new-agent test
+.PHONY: help list validate validate-agy validate-claude generate check install new-skill new-agent test
 
 help:
 	@echo "Available targets:"
 	@echo "  make list                   List canonical skills, subagents, rules, and hooks"
 	@echo "  make validate               Validate canonical source strictly"
 	@echo "  make validate-agy           Validate canonical source + committed tree with agy CLI"
+	@echo "  make validate-claude        Validate canonical source + committed tree with claude CLI"
 	@echo "  make generate               Regenerate committed target trees (optional TARGET=agy|claude-code)"
 	@echo "  make check                  Verify committed target trees have zero drift (optional TARGET=...)"
 	@echo "  make install                Generate and install target plugin(s) via native CLI (optional TARGET=...)"
@@ -24,6 +25,9 @@ validate:
 
 validate-agy: check
 	$(PYTHON) -m skillctl validate --strict --agy-cli
+
+validate-claude: check
+	$(PYTHON) -m skillctl validate --strict --claude-cli
 
 generate:
 	$(PYTHON) -m skillctl generate $(TARGET_FLAG) --strict

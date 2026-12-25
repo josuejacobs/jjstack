@@ -31,6 +31,29 @@ AGY_AGENT_FRONTMATTER_KEYS: tuple[str, ...] = (
 )
 AGY_RULE_FRONTMATTER_KEYS: tuple[str, ...] = ("trigger", "globs", "description", "summary")
 
+CLAUDE_SKILL_FRONTMATTER_KEYS: tuple[str, ...] = (
+    "name",
+    "description",
+    "argument-hint",
+    "disable-model-invocation",
+    "user-invocable",
+    "allowed-tools",
+    "model",
+    "context",
+    "agent",
+)
+CLAUDE_AGENT_FRONTMATTER_KEYS: tuple[str, ...] = (
+    "name",
+    "description",
+    "tools",
+    "disallowedTools",
+    "model",
+    "permissionMode",
+    "skills",
+    "mcpServers",
+    "maxTurns",
+)
+
 
 def merge_target_frontmatter(
     base: dict[str, Any],

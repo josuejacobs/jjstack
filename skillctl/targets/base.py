@@ -41,7 +41,11 @@ class TargetGenerator(ABC):
 
     @abstractmethod
     def install_command(self, plugin: CanonicalPlugin, targets_root: Path) -> list[str]:
-        """Return the native CLI command used to install this target's generated plugin tree."""
+        """Return the primary native CLI command used to install this target's generated plugin tree."""
+
+    def install_commands(self, plugin: CanonicalPlugin, targets_root: Path) -> list[list[str]]:
+        """Return the ordered list of native CLI commands to install this target's plugin."""
+        return [self.install_command(plugin, targets_root)]
 
     def generate(
         self,

@@ -13,6 +13,7 @@ tools:
   - send_message
 commandExecutionPolicy: sandbox
 claude-code:
+  model: inherit
   tools:
     - Read
     - Grep

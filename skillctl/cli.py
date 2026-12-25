@@ -266,6 +266,39 @@ def cmd_validate(args: argparse.Namespace) -> int:
         if proc.returncode != 0:
             return proc.returncode
 
+    if args.claude_cli:
+        targets_root = (repo_root / plugin.config.targets_dir).resolve()
+        cc_gen = get_target("claude-code")
+        cc_dir = cc_gen.plugin_output_dir(plugin, targets_root)
+        if not cc_dir.is_dir():
+            print(
+                f"Error: generated claude-code plugin tree not found at {cc_dir}. "
+                "Run `./bin/skillctl generate --target claude-code` first.",
+                file=sys.stderr,
+            )
+            return 1
+
+        _, diff = cc_gen.generate(plugin, targets_root, check=True)
+        if not diff.is_clean:
+            _print_diff("claude-code", cc_dir, diff, repo_root)
+            print("Run `./bin/skillctl generate --target claude-code` before validating with `claude`.", file=sys.stderr)
+            return 1
+
+        claude_bin = shutil.which("claude")
+        if not claude_bin:
+            print("Error: --claude-cli requested, but 'claude' was not found on PATH.", file=sys.stderr)
+            return 1
+
+        marketplace_file = repo_root / ".claude-plugin" / "marketplace.json"
+        for validate_target in (cc_dir, marketplace_file):
+            cmd = [claude_bin, "plugin", "validate"]
+            if args.strict:
+                cmd.append("--strict")
+            cmd.append(str(validate_target))
+            proc = subprocess.run(cmd, check=False)
+            if proc.returncode != 0:
+                return proc.returncode
+
     return 0
 
 
@@ -352,28 +385,29 @@ def cmd_install(args: argparse.Namespace) -> int:
         try:
             if not args.dry_run and not args.no_generate:
                 generator.generate(plugin, targets_root, check=False)
-            cmd = generator.install_command(plugin, targets_root)
+            cmds = generator.install_commands(plugin, targets_root)
         except (NotImplementedError, ValueError) as exc:
             print(f"Error [{generator.name}]: {exc}", file=sys.stderr)
             return 1
 
-        if args.dry_run:
-            print(f"[dry-run] [{generator.name}] {shlex.join(cmd)}")
-            continue
+        for cmd in cmds:
+            if args.dry_run:
+                print(f"[dry-run] [{generator.name}] {shlex.join(cmd)}")
+                continue
 
-        binary = shutil.which(cmd[0])
-        if not binary:
-            print(
-                f"Error [{generator.name}]: required CLI {cmd[0]!r} was not found on PATH.",
-                file=sys.stderr,
-            )
-            return 1
+            binary = shutil.which(cmd[0])
+            if not binary:
+                print(
+                    f"Error [{generator.name}]: required CLI {cmd[0]!r} was not found on PATH.",
+                    file=sys.stderr,
+                )
+                return 1
 
-        resolved_cmd = [binary, *cmd[1:]]
-        print(f"Installing [{generator.name}]: {shlex.join(cmd)}")
-        proc = subprocess.run(resolved_cmd, check=False)
-        if proc.returncode != 0:
-            return proc.returncode
+            resolved_cmd = [binary, *cmd[1:]]
+            print(f"Installing [{generator.name}]: {shlex.join(cmd)}")
+            proc = subprocess.run(resolved_cmd, check=False)
+            if proc.returncode != 0:
+                return proc.returncode
 
     return 0
 
@@ -569,6 +603,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--agy-cli",
         action="store_true",
         help="Check drift and run `agy plugin validate` against the committed targets/agy/<plugin> tree.",
+    )
+    p_val.add_argument(
+        "--claude-cli",
+        action="store_true",
+        help="Check drift and run `claude plugin validate` against targets/claude-code/<plugin> and marketplace.",
     )
     p_val.set_defaults(func=cmd_validate)
 
