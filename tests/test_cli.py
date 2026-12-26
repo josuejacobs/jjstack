@@ -152,6 +152,83 @@ class CliTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("Canonical validation passed", proc.stdout)
 
+    def test_generated_create_worktree_sh_creates_isolated_worktrees(self) -> None:
+        real_repo = Path(__file__).resolve().parent.parent
+        script = (
+            real_repo
+            / "targets"
+            / "agy"
+            / "jjstack"
+            / "skills"
+            / "worktree-workflow"
+            / "scripts"
+            / "create-worktree.sh"
+        )
+        self.assertTrue(script.is_file())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_repo = Path(tmp).resolve() / "sample"
+            sample_repo.mkdir()
+            subprocess.run(["git", "init", "-b", "main"], cwd=sample_repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=sample_repo, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=sample_repo, check=True)
+            (sample_repo / "README.md").write_text("# Sample\n", encoding="utf-8")
+            subprocess.run(["git", "add", "README.md"], cwd=sample_repo, check=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=sample_repo, check=True, capture_output=True)
+
+            # 1. Create worktree b3-read-leak from main checkout
+            proc = subprocess.run(
+                [str(script), "b3-read-leak"],
+                cwd=sample_repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            wt1 = sample_repo / "worktrees" / "b3-read-leak"
+            self.assertTrue(wt1.is_dir())
+            self.assertIn("worktrees/", (sample_repo / ".gitignore").read_text(encoding="utf-8"))
+            branch1 = subprocess.run(
+                ["git", "-C", str(wt1), "rev-parse", "--abbrev-ref", "HEAD"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(branch1, "b3-read-leak")
+
+            # 2. Idempotent re-run succeeds
+            proc2 = subprocess.run(
+                [str(script), "b3-read-leak"],
+                cwd=sample_repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertIn("Worktree already exists", proc2.stdout)
+
+            # 3. Invoking from inside wt1 still creates sibling under main_root/worktrees/ (not nested!)
+            proc3 = subprocess.run(
+                [str(script), "m6-homebrew"],
+                cwd=wt1,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc3.returncode, 0, proc3.stderr)
+            self.assertTrue((sample_repo / "worktrees" / "m6-homebrew").is_dir())
+            self.assertFalse((wt1 / "worktrees").exists())
+
+            # 4. Invalid name rejected
+            bad = subprocess.run(
+                [str(script), "../escape"],
+                cwd=sample_repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

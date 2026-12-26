@@ -18,10 +18,10 @@ from GitHub with zero build steps on the consumer's machine.
 
 ```bash
 # Install directly from GitHub
-agy plugin install https://github.com/<owner>/jjstack/tree/main/targets/agy/jjstack
+agy plugin install https://github.com/josuejacobs/jjstack/tree/main/targets/agy/jjstack
 
 # Or validate directly against the remote GitHub tree
-agy plugin validate --strict https://github.com/<owner>/jjstack/tree/main/targets/agy/jjstack
+agy plugin validate --strict https://github.com/josuejacobs/jjstack/tree/main/targets/agy/jjstack
 ```
 
 Or from a local clone:

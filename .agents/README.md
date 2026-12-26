@@ -33,7 +33,7 @@ Because target trees are committed to Git, any harness can install `jjstack` dir
 Install directly from GitHub:
 
 ```bash
-agy plugin install https://github.com/<owner>/jjstack/tree/main/targets/agy/jjstack
+agy plugin install https://github.com/DrCesar/jjstack/tree/main/targets/agy/jjstack
 ```
 
 Or from a local clone:
@@ -55,7 +55,7 @@ The `claude-code` target is reserved in `skillctl/targets/` and canonical files 
 claude --plugin-dir ./targets/claude-code/jjstack
 
 # Marketplace install from GitHub
-/plugin marketplace add <owner>/jjstack
+/plugin marketplace add DrCesar/jjstack
 /plugin install jjstack@jjstack
 ```
 
