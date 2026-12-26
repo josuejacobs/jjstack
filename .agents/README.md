@@ -7,7 +7,7 @@
 You author everything once at the repository root:
 
 ```text
-jjstack.json   # Plugin metadata (name, version, description, logo, default targets)
+jjstack.json   # Plugin metadata (name, version, description, author, logo, default targets)
 skills/        # Flat on-demand workflows: skills/<name>/SKILL.md
 agents/        # Specialist subagents: agents/<name>.md
 rules/         # Always-on or trigger-scoped rules: rules/AGENTS.md, rules/*.md
@@ -21,7 +21,8 @@ canonical source (skills/, agents/, rules/, hooks/)
         │
         ▼  make generate
 targets/agy/jjstack/          # Ready for Antigravity (committed)
-targets/claude-code/jjstack/  # Planned for Claude Code
+targets/claude-code/jjstack/  # Ready for Claude Code (committed)
+.claude-plugin/marketplace.json
 ```
 
 Because target trees are committed to Git, any harness can install `jjstack` directly from GitHub—no local build step required.
@@ -33,31 +34,46 @@ Because target trees are committed to Git, any harness can install `jjstack` dir
 Install directly from GitHub:
 
 ```bash
-agy plugin install https://github.com/DrCesar/jjstack/tree/main/targets/agy/jjstack
+agy plugin install https://github.com/josuejacobs/jjstack/tree/main/targets/agy/jjstack
 ```
 
 Or from a local clone:
 
 ```bash
-make install
+make install TARGET=agy
 # or directly:
 agy plugin install ./targets/agy/jjstack
 ```
 
 To share inside a single project repo instead of globally, commit `.agents/plugins.json` pointing at the plugin directory (this repo dogfoods itself via `.agents/plugins.json` → `targets/agy`).
 
-### Claude Code (`claude-code`) — Planned
+### Claude Code (`claude-code`) — Supported
 
-The `claude-code` target is reserved in `skillctl/targets/` and canonical files already support `targets:` and `claude-code:` frontmatter overrides. Once enabled, it will generate `targets/claude-code/jjstack/` (`.claude-plugin/plugin.json`) plus a root `.claude-plugin/marketplace.json` so you can run:
+Install directly from GitHub via the committed marketplace manifest:
 
 ```bash
-# Local testing
-claude --plugin-dir ./targets/claude-code/jjstack
+claude plugin marketplace add josuejacobs/jjstack
+claude plugin install jjstack@jjstack
+```
 
-# Marketplace install from GitHub
-/plugin marketplace add DrCesar/jjstack
+Or inside an interactive Claude Code session:
+
+```text
+/plugin marketplace add josuejacobs/jjstack
 /plugin install jjstack@jjstack
 ```
+
+Or from a local clone:
+
+```bash
+# Install locally via marketplace
+make install TARGET=claude-code
+
+# Or test for a single session without installing
+claude --plugin-dir ./targets/claude-code/jjstack
+```
+
+Verify installation with `claude plugin list` or `claude plugin details jjstack@jjstack`. Canonical `rules/AGENTS.md` is injected into every session automatically via a bundled `SessionStart` hook.
 
 ### Other Harnesses
 
@@ -68,5 +84,5 @@ Adding another harness only requires implementing a new `TargetGenerator` in `sk
 ```bash
 make new-skill NAME=my-skill   # or: make new-agent NAME=my-agent
 make generate                  # rebuild committed target trees
-make check && make validate-agy
+make check && make validate-agy && make validate-claude
 ```
